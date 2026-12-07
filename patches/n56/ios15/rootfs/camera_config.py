@@ -42,31 +42,36 @@ class CameraConfig(SourceOverlay):
         return tuple(out)
 
     def derive(self, ctx, name, item):
+        from core.native_device import native_device
         if name != "session":
             raise ValueError(f"未知相机派生项: {name}")
+        model = native_device(ctx).model
+        src_dir = SOURCE.replace("N56", model)
         if ctx.donor_dir:
             ctx.verify_device_system(None)
             root = Path(ctx.donor_dir)
-            raw = {n: (root / SOURCE / n).read_bytes() for n in FILENAMES}
-            provenance = {"donor_dir": str(root), "model": "N56", "build": "16H88",
-                          "source_paths": [SOURCE + "/" + n for n in FILENAMES]}
+            raw = {n: (root / src_dir / n).read_bytes() for n in FILENAMES}
+            provenance = {"donor_dir": str(root), "model": model, "build": "16H88",
+                          "source_paths": [src_dir + "/" + n for n in FILENAMES]}
         else:
             session = ctx.ssh
             ctx.verify_device_system(session)
             session.mount(ctx.t["mounts"]["native"], "/mnt1", ro=True)
-            raw = {n: session.sh(f'cat "/mnt1/{SOURCE}/{n}"') for n in FILENAMES}
-            provenance = {"source": "verified N56 SystemA", "model": "N56", "build": "16H88",
-                          "source_paths": [SOURCE + "/" + n for n in FILENAMES]}
+            raw = {n: session.sh(f'cat "/mnt1/{src_dir}/{n}"') for n in FILENAMES}
+            provenance = {"source": f"verified {model} SystemA", "model": model, "build": "16H88",
+                          "source_paths": [src_dir + "/" + n for n in FILENAMES]}
         output = Path(ctx.wk("camera-config"))
-        report = build(raw[FILENAMES[0]], raw[FILENAMES[1]], output, provenance=provenance)
+        report = build(raw[FILENAMES[0]], raw[FILENAMES[1]], output, provenance=provenance, model=model)
         ctx.patch_reports[self.id] = report
         return str(output / FILENAMES[0])
 
     def signing_inputs(self, ctx):
-        return {"cache_plans": (plan_avgestalt(ctx.mount_rootfs("j96")),)}
+        from core.native_device import native_device
+        return {"cache_plans": (plan_avgestalt(ctx.mount_rootfs("j96"), native_device(ctx).model),)}
 
     def apply(self, ctx, art=None):
-        plan = plan_avgestalt(ctx.mount_rootfs("j96"))
+        from core.native_device import native_device
+        plan = plan_avgestalt(ctx.mount_rootfs("j96"), native_device(ctx).model)
         super().apply(ctx, art)
         result = apply_edits(ctx.ssh, self.mount, plan)
         ctx.ssh.sync()

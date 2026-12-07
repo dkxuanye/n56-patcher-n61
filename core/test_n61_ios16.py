@@ -186,6 +186,13 @@ class N61PortTests(unittest.TestCase):
             payload = json.loads(slots_res.stdout)
             self.assertEqual(payload["device_id"], "0000000000000001")
             self.assertNotIn("16-1", payload["systems"])
+            res15 = subprocess.run(
+                [sys.executable, str(REPO_PATH / "refract.py"), "all", "--device", "n61", "--system", "new:15", "--dry-run"],
+                cwd=str(REPO_PATH), env=env, capture_output=True, text=True, check=False)
+            out15 = res15.stdout + res15.stderr
+            self.assertEqual(res15.returncode, 0, msg=out15)
+            self.assertIn("build/systems/15-1", out15)
+            self.assertEqual(state_file.read_bytes(), before)
 
 
 if __name__ == "__main__":

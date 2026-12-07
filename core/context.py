@@ -129,9 +129,12 @@ class Context:
         """缺少从 IPSW 生成的输入时，现场生成。"""
         if self._derived_ready:
             return
+        from .native_device import native_device
         builder = importlib.import_module(self.t.get("input_builder", "tools.extract_ipsw"))
-        if not self.t.get("ipsw_inputs") and all(
-                os.path.exists(os.path.join(self.derived_root, rel)) for rel in builder.OUTPUTS):
+        ready = (builder.inputs_ready(self.derived_root, native_device(self).model)
+                 if hasattr(builder, "inputs_ready")
+                 else all(os.path.exists(os.path.join(self.derived_root, rel)) for rel in builder.OUTPUTS))
+        if not self.t.get("ipsw_inputs") and ready:
             return
         log.log("从 IPSW 生成构建输入…")
         if hasattr(builder, "generate_for"):
