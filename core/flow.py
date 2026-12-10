@@ -270,14 +270,18 @@ class Flow:
     def _run_patches(self, roles):
         """跑 rootfs 层中指定 role 的 patch（按注册表已排好的顺序）。
 
-        每个 patch 成功后写一个完成标记；同一 workdir 重跑时跳过已完成的 patch，
-        标记由 volumes / rootfs 阶段清空，避免设备被重建后误跳。
+        每个 patch 成功后写一个完成标记，并立即把它的报告持久化进 boot.json；
+        同一 workdir 重跑时跳过已完成的 patch，并从 boot.json 恢复其报告——
+        下游补丁的离线门禁（如 rootless_bootstrap 读 launchd_cache/trustcache
+        报告）在断点续跑后仍能拿到输入。标记由 volumes / rootfs 阶段清空，
+        避免设备被重建后误跳。
         """
         ran = skipped = 0
         resumable = "stream" not in roles
         ckpt = self._checkpoint_dir()
         if not self.ctx.dry_run:
             os.makedirs(ckpt, exist_ok=True)
+        self._seed_reports()
         for p in self.sel.get("rootfs", []):
             if p.role not in roles:
                 continue
@@ -297,8 +301,25 @@ class Flow:
             p.apply(self.ctx)
             if resumable:
                 Path(marker).write_text(marker_version)
+                self._write_manifest()  # 报告立即落盘：跨进程断点续跑可用
             ran += 1
         log.log(f"rootfs {roles} 完成，执行 {ran} 个 patch，断点跳过 {skipped} 个。")
+
+    def _seed_reports(self):
+        """把已持久化的补丁报告（boot.json 的 patches 段）恢复到本进程上下文。
+
+        断点跳过的补丁不会在本进程重新生成报告；不恢复的话，读报告的下游
+        补丁会误判其「未完成」。本进程内新生成的报告优先（setdefault 不覆盖）。
+        """
+        path = Path(self.ctx.wk("boot.json"))
+        if not path.is_file():
+            return
+        try:
+            old = json.loads(path.read_text()).get("patches", {})
+        except (OSError, ValueError):
+            return
+        for pid, report in old.items():
+            self.ctx.patch_reports.setdefault(pid, report)
 
     # ============================ build ==============================
     def build(self, parts_ready=False):
