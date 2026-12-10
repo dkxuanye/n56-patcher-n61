@@ -50,7 +50,7 @@ def _source(ctx, patch, item):
         # no device donor snapshot is available; never request SSH for hashing.
         if ctx.donor_dir:
             ctx.verify_device_system(None)
-        root = ctx.donor_dir or ctx.mount_rootfs('n56')
+        root = ctx.donor_dir or ctx.mount_rootfs(ctx.native)
         path = Path(root) / relative
         expected = item.check.get('sha256')
         if expected and hashlib.sha256(path.read_bytes()).hexdigest() != expected:

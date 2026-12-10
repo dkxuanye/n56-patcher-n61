@@ -131,19 +131,19 @@ def allocate_tail(k, size=STORAGE_SIZE):
                          policy="aligned tail after all kext claims, nonzero bytes and slide slots")
 
 
-def adapt(k, files, native):
-    check_native(files, native)
+def adapt(k, files, native, approved=APPROVED, lengths=ORIGINAL_LENGTHS):
+    check_native(files, native, approved)
     profile, before = locate_index(k)
-    records = {n: before[shared.path_key(n)] for n in APPROVED}
-    approved = all(r["digest"].hex() == APPROVED[n] and r["length"] == ORIGINAL_LENGTHS[n]
+    records = {n: before[shared.path_key(n)] for n in approved}
+    baseline = all(r["digest"].hex() == approved[n] and r["length"] == lengths[n]
                    for n, r in records.items())
     already = all(r["digest"].hex() == files[n]["sha256"] and r["length"] == files[n]["bytes"]
                   for n, r in records.items())
-    if not (approved or already):
+    if not (baseline or already):
         raise ValueError("unexpected or partially adapted B1 digest/length mappings")
     storage, allocation = (None, None) if already else allocate_tail(k)
     data, report = shared.adapt(k, files, storage, header=profile.header,
-                                expected_count=profile.count, approved=APPROVED,
+                                expected_count=profile.count, approved=approved,
                                 resize_trx=True)
     if report["new_slide_slots"]:
         shared.add_slide_slots(k, data, report["new_slide_slots"])
@@ -174,7 +174,7 @@ def memory_kernel(k, data):
     return result
 
 
-def verify_candidate(k, data, report):
+def verify_candidate(k, data, report, approved=APPROVED):
     actual = memory_kernel(k, data)
     if len(data) != len(k.data) or actual.segs != k.segs or actual.kexts != k.kexts:
         raise ValueError("candidate changed KC size, segment commands or kext metadata")
@@ -188,7 +188,7 @@ def verify_candidate(k, data, report):
     before = shared.read_index(k, PROFILE.header, PROFILE.count)
     after = shared.read_index(actual, PROFILE.header, PROFILE.count)
     changed = {n for n in before if shared.semantic(before[n]) != shared.semantic(after[n])}
-    expected = set() if report["already_approved"] else {shared.path_key(n) for n in APPROVED}
+    expected = set() if report["already_approved"] else {shared.path_key(n) for n in approved}
     if before.keys() != after.keys() or changed != expected:
         raise ValueError("candidate changed unrelated filename mappings")
     for name, item in report["native_files"].items():
@@ -224,9 +224,10 @@ def verify_candidate(k, data, report):
                                                    if s["name"] == "__PRELINK_INFO") - len(actual.xml))
 
 
-def adapt_wifi(input_path, firmware, output, *, native_kernel=None, reference_kernel=None):
+def adapt_wifi(input_path, firmware, output, *, native_kernel=None, reference_kernel=None, model=None):
+    approved, lengths = (N61_APPROVED, N61_LENGTHS) if (model or "").upper() == "N61" else (APPROVED, ORIGINAL_LENGTHS)
     firmware, output = Path(firmware), Path(output)
-    files = native_files(firmware)  # Missing B1 paths must be reported first.
+    files = native_files(firmware, approved)  # Missing B1 paths must be reported first.
     native_path = Path(native_kernel) if native_kernel else firmware.parent / "kernel.raw"
     reference_path = (Path(reference_kernel) if reference_kernel else
                       firmware.parent.parent / "j96/kernel.raw")
@@ -243,8 +244,8 @@ def adapt_wifi(input_path, firmware, output, *, native_kernel=None, reference_ke
             if segment["vs"] and not (bundle == BUNDLE and segment["name"] == "__DATA_CONST"):
                 if k.read(segment["vm"], segment["vs"]) != reference.read(segment["vm"], segment["vs"]):
                     raise ValueError("input changed the J96 Wi-Fi driver bytes: " + bundle)
-    data, report = adapt(k, files, native)
-    report["validation"] = verify_candidate(k, data, report)
+    data, report = adapt(k, files, native, approved, lengths)
+    report["validation"] = verify_candidate(k, data, report, approved)
     report.update(input=str(input_path), input_sha256=sha(k.data),
                   reference_kernel=str(reference_path), reference_sha256=sha(reference.data),
                   native_kernel=str(native_path), native_kernel_sha256=sha(native.data),

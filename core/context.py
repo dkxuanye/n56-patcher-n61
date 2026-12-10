@@ -163,8 +163,9 @@ class Context:
             import extract_ipsw
         finally:
             sys.path.pop(0)
-        log.log("解密 iBSS/iBEC：设备需处于 DFU…")
-        extract_ipsw.decrypt_iboot(self.ipsw_input(self.native), self.tool("gaster"), self.tool("iBoot64Patcher"))
+        log.log(f"解密 iBSS/iBEC（{self.t['device']['id']}）：设备需处于 DFU…")
+        extract_ipsw.decrypt_iboot(self.ipsw_input(self.native), self.tool("gaster"), self.tool("iBoot64Patcher"),
+                                   board=self.t["device"]["id"])
 
     def donor(self, key):
         if key in self.t.get("derived", {}):

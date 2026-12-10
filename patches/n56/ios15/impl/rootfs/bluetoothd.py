@@ -79,7 +79,7 @@ def build_bluetool(ctx):
     directory = Path(ctx.wk("bluetooth"))
     directory.mkdir(parents=True, exist_ok=True)
     output = directory / "BlueTool"
-    root = getattr(ctx, "donor_dir", None) or ctx.mount_rootfs("n56")
+    root = getattr(ctx, "donor_dir", None) or ctx.mount_rootfs(ctx.native)
     shutil.copyfile(Path(root) / "usr/sbin/BlueTool", output)
     _sign(output)
     return str(output)

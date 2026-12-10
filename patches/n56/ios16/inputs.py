@@ -17,7 +17,7 @@ def generate_for(ctx):
     root = Path(ctx.derived_root)
     ios15 = (root / "../ios15-19H422").resolve()
     if not all((ios15 / name).is_file() for name in IOS15_OUTPUTS):
-        generate_ios15(ctx.ipsw_input("n56"), ctx.ipsw_input("n66"), ctx.ipsw_input("j96"), ios15)
+        generate_ios15(ctx.ipsw_input(ctx.native), ctx.ipsw_input("n66"), ctx.ipsw_input("j96"), ios15)
     j42d = (root / "../ios16-20M73/j42d").resolve()
     kc, raw = j42d / "KernelCache", j42d / "kernel.raw"
     if not (kc.is_file() and raw.is_file()):

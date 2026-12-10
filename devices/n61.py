@@ -17,7 +17,7 @@ DEVICE = {
         "profile": "n61",
         "build": "16H88",
         "ipsw": "iPhone_4.7_12.5.8_16H88_Restore.ipsw",
-        "rootfs_entry": "038-87140-057.dmg",
+        "rootfs_entry": "038-87263-058.dmg",
         "logo": "Firmware/all_flash/applelogo@2x~iphone.im4p",
         # 相对 ipsw/cache/derived；首次需 DFU 解密
         "ibss": "extracted/n61ap_ios12/iBSS.n61.patched",
